@@ -60,8 +60,28 @@ jobs:
         run: python -m ingest.load --start 2023-01-01
 
       - name: dbt build (models and tests)
+        id: dbt
         working-directory: dbt
         run: dbt build --profiles-dir .
+
+      # A technology REE publishes that the seed does not list only warns in
+      # dbt build (it is grouped by REE's renewable label meanwhile). Name it on
+      # the run page so the seed gets updated.
+      - name: Flag technologies missing from the seed
+        if: ${{ !cancelled() && steps.dbt.outcome != 'skipped' }}
+        run: |
+          set -o pipefail
+          psql -v ON_ERROR_STOP=1 -AtF $'\t' -c "
+            select r.technology_id, r.technology, r.renewable_class,
+                   min(r.day), max(r.day), count(*)
+            from raw.ree_generation_daily r
+            left join reference.technology_groups g using (technology_id)
+            where g.technology_id is null and r.renewable_class <> 'total'
+            group by 1, 2, 3
+            order by 1" |
+          while IFS=$'\t' read -r id name class first last days; do
+            echo "::warning title=REE technology missing from the seed::$id $name ($class), $days days from $first to $last, grouped by REE's renewable label until it is added to dbt/seeds/technology_groups.csv"
+          done
 
       - name: Source freshness
         working-directory: dbt

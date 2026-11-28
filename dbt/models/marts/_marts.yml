@@ -8,6 +8,8 @@ models:
         data_tests: [unique, not_null]
       - name: is_renewable
         data_tests: [not_null]
+      - name: is_mapped
+        description: False for a technology REE publishes that the seed does not list yet.
 
   - name: fct_generation_daily
     description: Net generation per technology per day, MWh. Excludes REE's total row.
@@ -63,3 +65,29 @@ models:
               arguments:
                 minimum: 1
                 maximum: 31
+
+unit_tests:
+  # In November 2026 REE started publishing Biofuels (10513), split out of
+  # "Other renewables" for the whole history, and the run failed until the seed
+  # listed it. A technology the seed does not know yet must still be kept,
+  # grouped by REE's own renewable label, so its MWh are neither lost nor
+  # counted as the wrong kind of generation.
+  - name: dim_technology_keeps_technologies_missing_from_the_seed
+    model: dim_technology
+    given:
+      - input: ref('technology_groups')
+        rows:
+          - {technology_id: "10291", technology: Wind, technology_group: wind, is_renewable: true}
+          - {technology_id: "10296", technology: Total generation, technology_group: total, is_renewable: null}
+      - input: ref('stg_ree__generation_daily')
+        rows:
+          - {technology_id: "10291", technology_name: Wind, renewable_class: Renovable, is_reported_total: false, generation_day: 2026-11-26}
+          - {technology_id: "10513", technology_name: Biofuels, renewable_class: Renovable, is_reported_total: false, generation_day: 2026-11-25}
+          - {technology_id: "10513", technology_name: Biofuels, renewable_class: Renovable, is_reported_total: false, generation_day: 2026-11-26}
+          - {technology_id: "99999", technology_name: New fossil, renewable_class: No-Renovable, is_reported_total: false, generation_day: 2026-11-26}
+          - {technology_id: "10296", technology_name: Total generation, renewable_class: total, is_reported_total: true, generation_day: 2026-11-26}
+    expect:
+      rows:
+        - {technology_id: "10291", technology_name: Wind, technology_group: wind, is_renewable: true, is_mapped: true}
+        - {technology_id: "10513", technology_name: Biofuels, technology_group: other_renewable, is_renewable: true, is_mapped: false}
+        - {technology_id: "99999", technology_name: New fossil, technology_group: other_non_renewable, is_renewable: false, is_mapped: false}

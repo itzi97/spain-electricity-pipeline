@@ -9,12 +9,19 @@ models:
             columns: [technology_id, generation_day]
     columns:
       - name: technology_id
+        description: >
+          A technology missing from the technology_groups seed warns rather than
+          fails: dim_technology groups it by REE's renewable label until the seed
+          lists it. Losing or double-counting its MWh still fails the run, through
+          assert_technologies_add_up_to_reported_total.
         data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('technology_groups')
                 field: technology_id
+              config:
+                severity: warn
       - name: renewable_class
         data_tests:
           - accepted_values:

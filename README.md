@@ -51,7 +51,7 @@ generation" row is kept and flagged so the marts can reconcile against it.
 
 | Model | Grain | What it holds |
 |---|---|---|
-| `dim_technology` | technology | name, group (wind, solar, hydro, nuclear, combined cycle, coal, cogeneration, other) and renewable flag, from a seed |
+| `dim_technology` | technology | name, group (wind, solar, hydro, nuclear, combined cycle, coal, cogeneration, other) and renewable flag, from a seed, with a fallback for technologies the seed does not list yet |
 | `fct_generation_daily` | day × technology | net generation in MWh and REE's share of the day |
 | `mart_daily_mix` | day | total and renewable MWh, renewable share, trailing 7-day share, the largest source |
 | `mart_monthly_mix` | month × group | net generation and share of the month |
@@ -62,13 +62,16 @@ not weigh as much as a busy weekday.
 
 ## Tests
 
-`dbt build` runs 27 data tests between the models; the run stops before
-publishing if any fails.
+`dbt build` runs 27 data tests and a unit test between the models; the run
+stops before publishing if any fails.
 
-- **Every technology REE reports must be mapped.** A relationships test from
-  staging to the seed. If REE starts publishing a new category, the run fails
-  instead of the new rows quietly falling into no group.
+- **A technology missing from the seed is flagged, not lost.** A relationships
+  test from staging to the seed warns, CI names the technology on the run page,
+  and until the seed lists it the technology is grouped by REE's own renewable
+  label. A unit test pins that fallback down.
 - **Technologies add up to REE's reported total** for every day, within 0.1%.
+  This one fails the run, so a category that is dropped or counted twice
+  cannot be published.
 - **No missing days** between the first and last loaded day, checked against a
   generated calendar. A gap would make the 7-day share average over fewer days.
 - Uniqueness on every grain, not-null keys, accepted values for REE's renewable
@@ -100,6 +103,12 @@ counts new, revised and unchanged rows correctly.
   spring clock change.
 - **Temporary unavailability comes back as HTTP 400**, not 503, so the client
   retries 400s too, with backoff.
+- **Categories get split, back to the start of the history.** In November 2026
+  REE began publishing Biofuels as its own technology, for every day since
+  2023, and "Other renewables" became almost empty. The run failed on the
+  unmapped id. Now an unknown technology warns and falls back to REE's own
+  renewable label, while the reconciliation with REE's daily total still fails
+  the run if a split is ever double-counted.
 - **A whole uncached year can take over a minute.** The first CI run timed out
   reading 2023 in one request. The client now asks for one calendar quarter at
   a time and retries timeouts as well as error codes.
