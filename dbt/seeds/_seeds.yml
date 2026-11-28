@@ -4,9 +4,10 @@ seeds:
   - name: technology_groups
     description: >
       Hand-kept mapping from REE technology ids to the groups the dashboard shows.
-      A technology REE starts publishing that is not listed here fails the
-      relationships test on the staging model, so a new source category is noticed
-      instead of silently landing in no group.
+      A technology REE starts publishing that is not listed here warns on the
+      staging relationships test and is grouped as other_renewable or
+      other_non_renewable by REE's own label until it is added, so a new source
+      category is noticed without blocking the daily run or landing in no group.
     config:
       column_types:
         technology_id: text
